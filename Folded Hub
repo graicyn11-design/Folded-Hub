@@ -1,6 +1,7 @@
 -- =========================================================
--- FOLDED HUB v1.4
--- Triggerbot + Anti-Recoil fixed, Misc tab added
+-- FOLDED HUB v1.6
+-- Recoil: hooks-only (no camera writes → no flicker)
+-- Triggerbot: crosshair-based fallback + rapid M1
 -- =========================================================
 local Players           = game:GetService("Players")
 local UserInputService  = game:GetService("UserInputService")
@@ -16,23 +17,22 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DrawingLib = Drawing or (getgenv and getgenv().Drawing)
 
 local C = {
-    bg      = Color3.fromRGB(10, 12, 17),
-    panel   = Color3.fromRGB(16, 19, 26),
-    panelHi = Color3.fromRGB(24, 28, 38),
-    panelLo = Color3.fromRGB(20, 24, 33),
-    accent  = Color3.fromRGB(0, 178, 255),
-    accent2 = Color3.fromRGB(46, 230, 190),
-    text    = Color3.fromRGB(235, 240, 248),
-    sub     = Color3.fromRGB(108, 118, 138),
-    dim     = Color3.fromRGB(70, 78, 96),
-    line    = Color3.fromRGB(34, 40, 54),
-    good    = Color3.fromRGB(80, 220, 140),
-    off     = Color3.fromRGB(72, 80, 100),
+    bg      = Color3.fromRGB(9, 11, 16),
+    panel   = Color3.fromRGB(15, 18, 25),
+    panelHi = Color3.fromRGB(22, 26, 36),
+    panelLo = Color3.fromRGB(18, 22, 30),
+    accent  = Color3.fromRGB(0, 180, 255),
+    accent2 = Color3.fromRGB(100, 240, 200),
+    text    = Color3.fromRGB(240, 244, 250),
+    sub     = Color3.fromRGB(115, 125, 145),
+    dim     = Color3.fromRGB(70, 78, 95),
+    line    = Color3.fromRGB(32, 38, 52),
+    good    = Color3.fromRGB(80, 225, 145),
+    warn    = Color3.fromRGB(255, 200, 80),
+    off     = Color3.fromRGB(75, 82, 100),
 }
 
--- =========================================================
--- CONFIG
--- =========================================================
+-- Config
 local CONFIG_PATH = "foldedhub_config.json"
 local configRegistry = { toggles = {}, sliders = {}, colors = {} }
 
@@ -79,9 +79,6 @@ local function loadConfig()
     end)
 end
 
--- =========================================================
--- INPUT
--- =========================================================
 local activeSliderHandler, activeColorHandler, activeDragHandler
 UserInputService.InputChanged:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
@@ -98,9 +95,7 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
--- =========================================================
--- UI (same as v1.3, plus a 5th tab)
--- =========================================================
+-- UI
 local MainGui = Instance.new("ScreenGui")
 MainGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 MainGui.ResetOnSpawn = false
@@ -110,7 +105,7 @@ MainGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
 MainGui.DisplayOrder = 999999
 MainGui.Enabled = true
 
-local W, H = 880, 560
+local W, H = 960, 640
 local MainFrame = Instance.new("Frame")
 MainFrame.Size = UDim2.new(0, W, 0, H)
 MainFrame.Position = UDim2.new(0.5, -W/2, 0.5, -H/2)
@@ -120,82 +115,109 @@ MainFrame.Active = true
 MainFrame.ClipsDescendants = true
 MainFrame.ZIndex = 100
 MainFrame.Parent = MainGui
-Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 16)
-local MainStroke = Instance.new("UIStroke", MainFrame); MainStroke.Color = C.line; MainStroke.Thickness = 1; MainStroke.Transparency = 0.15
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 18)
+local MainStroke = Instance.new("UIStroke", MainFrame); MainStroke.Color = C.line; MainStroke.Thickness = 1; MainStroke.Transparency = 0.1
 local BgGradient = Instance.new("UIGradient", MainFrame)
-BgGradient.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.fromRGB(13,15,21)), ColorSequenceKeypoint.new(1, Color3.fromRGB(8,10,14))})
+BgGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(14, 17, 23)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(11, 13, 19)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 10, 14))
+})
 BgGradient.Rotation = 135
 
-local TOP_H = 58
+-- TopBar
+local TOP_H = 68
 local TopBar = Instance.new("Frame")
 TopBar.Size = UDim2.new(1, 0, 0, TOP_H)
 TopBar.BackgroundColor3 = C.panel
-TopBar.BackgroundTransparency = 0.15
+TopBar.BackgroundTransparency = 0.1
 TopBar.BorderSizePixel = 0; TopBar.ZIndex = 101; TopBar.Active = true; TopBar.Parent = MainFrame
-Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 16)
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 18)
 local TopBarMask = Instance.new("Frame")
-TopBarMask.Size = UDim2.new(1, 0, 0, 28); TopBarMask.Position = UDim2.new(0, 0, 1, -28)
-TopBarMask.BackgroundColor3 = C.panel; TopBarMask.BackgroundTransparency = 0.15
+TopBarMask.Size = UDim2.new(1, 0, 0, 34); TopBarMask.Position = UDim2.new(0, 0, 1, -34)
+TopBarMask.BackgroundColor3 = C.panel; TopBarMask.BackgroundTransparency = 0.1
 TopBarMask.BorderSizePixel = 0; TopBarMask.ZIndex = 101; TopBarMask.Parent = TopBar
-local TopBorder = Instance.new("Frame")
-TopBorder.Size = UDim2.new(1, 0, 0, 1); TopBorder.Position = UDim2.new(0, 0, 1, -1)
-TopBorder.BackgroundColor3 = C.line; TopBorder.BorderSizePixel = 0; TopBorder.ZIndex = 102; TopBorder.Parent = TopBar
+local TopAccent = Instance.new("Frame")
+TopAccent.Size = UDim2.new(1, 0, 0, 2); TopAccent.Position = UDim2.new(0, 0, 1, -2)
+TopAccent.BackgroundColor3 = C.accent; TopAccent.BorderSizePixel = 0; TopAccent.ZIndex = 102; TopAccent.Parent = TopBar
+local TopAccentGrad = Instance.new("UIGradient", TopAccent)
+TopAccentGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, C.accent),
+    ColorSequenceKeypoint.new(0.5, C.accent2),
+    ColorSequenceKeypoint.new(1, C.accent)
+})
+TopAccentGrad.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 0.6),
+    NumberSequenceKeypoint.new(0.5, 0),
+    NumberSequenceKeypoint.new(1, 0.6)
+})
 
 local BrandMark = Instance.new("Frame")
-BrandMark.Size = UDim2.new(0, 30, 0, 30); BrandMark.Position = UDim2.new(0, 20, 0.5, -15)
+BrandMark.Size = UDim2.new(0, 38, 0, 38); BrandMark.Position = UDim2.new(0, 18, 0.5, -19)
 BrandMark.BackgroundColor3 = C.accent; BrandMark.BorderSizePixel = 0; BrandMark.ZIndex = 104; BrandMark.Parent = TopBar
-Instance.new("UICorner", BrandMark).CornerRadius = UDim.new(0, 8)
+Instance.new("UICorner", BrandMark).CornerRadius = UDim.new(0, 10)
 local BrandGrad = Instance.new("UIGradient", BrandMark)
 BrandGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, C.accent), ColorSequenceKeypoint.new(1, C.accent2)})
 BrandGrad.Rotation = 45
 local BrandGlyph = Instance.new("TextLabel")
 BrandGlyph.Size = UDim2.new(1, 0, 1, 0); BrandGlyph.BackgroundTransparency = 1
-BrandGlyph.Text = "F"; BrandGlyph.TextColor3 = Color3.fromRGB(8,10,14); BrandGlyph.TextSize = 18
+BrandGlyph.Text = "F"; BrandGlyph.TextColor3 = Color3.fromRGB(9, 11, 16); BrandGlyph.TextSize = 22
 BrandGlyph.Font = Enum.Font.GothamBlack; BrandGlyph.ZIndex = 105; BrandGlyph.Parent = BrandMark
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(0, 180, 0, 18); Title.Position = UDim2.new(0, 62, 0, 12)
-Title.BackgroundTransparency = 1; Title.Text = "FOLDED"; Title.TextColor3 = C.text; Title.TextSize = 16
+Title.Size = UDim2.new(0, 200, 0, 22); Title.Position = UDim2.new(0, 68, 0, 16)
+Title.BackgroundTransparency = 1; Title.Text = "FOLDED"; Title.TextColor3 = C.text; Title.TextSize = 17
 Title.Font = Enum.Font.GothamBold; Title.TextXAlignment = Enum.TextXAlignment.Left; Title.ZIndex = 103; Title.Parent = TopBar
+local TitleGrad = Instance.new("UIGradient", Title)
+TitleGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, C.text), ColorSequenceKeypoint.new(1, C.accent)})
+
 local SubTitle = Instance.new("TextLabel")
-SubTitle.Size = UDim2.new(0, 180, 0, 12); SubTitle.Position = UDim2.new(0, 62, 0, 30)
-SubTitle.BackgroundTransparency = 1; SubTitle.Text = "HUB  ·  v1.4"; SubTitle.TextColor3 = C.sub; SubTitle.TextSize = 10
-SubTitle.Font = Enum.Font.GothamMedium; SubTitle.TextXAlignment = Enum.TextXAlignment.Left; SubTitle.ZIndex = 103; SubTitle.Parent = TopBar
-local TitleGradient = Instance.new("UIGradient", Title)
-TitleGradient.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, C.text), ColorSequenceKeypoint.new(1, C.accent)})
+SubTitle.Size = UDim2.new(0, 200, 0, 14); SubTitle.Position = UDim2.new(0, 68, 0, 38)
+SubTitle.BackgroundTransparency = 1; SubTitle.Text = "HUB  ·  v1.6  ·  PREMIUM"; SubTitle.TextColor3 = C.sub; SubTitle.TextSize = 10
+SubTitle.Font = Enum.Font.GothamBold; SubTitle.TextXAlignment = Enum.TextXAlignment.Left; SubTitle.ZIndex = 103; SubTitle.Parent = TopBar
 
 local UserPill = Instance.new("Frame")
-UserPill.Size = UDim2.new(0, 150, 0, 32); UserPill.Position = UDim2.new(1, -220, 0.5, -16)
-UserPill.BackgroundColor3 = C.panelHi; UserPill.BackgroundTransparency = 0.2; UserPill.BorderSizePixel = 0
+UserPill.Size = UDim2.new(0, 172, 0, 36); UserPill.Position = UDim2.new(1, -238, 0.5, -18)
+UserPill.BackgroundColor3 = C.panelHi; UserPill.BackgroundTransparency = 0.15; UserPill.BorderSizePixel = 0
 UserPill.ZIndex = 103; UserPill.Parent = TopBar
 Instance.new("UICorner", UserPill).CornerRadius = UDim.new(1, 0)
 local UserPillStroke = Instance.new("UIStroke", UserPill); UserPillStroke.Color = C.line; UserPillStroke.Thickness = 1
+
 local UserDot = Instance.new("Frame")
-UserDot.Size = UDim2.new(0, 22, 0, 22); UserDot.Position = UDim2.new(0, 6, 0.5, -11)
+UserDot.Size = UDim2.new(0, 24, 0, 24); UserDot.Position = UDim2.new(0, 6, 0.5, -12)
 UserDot.BackgroundColor3 = C.accent2; UserDot.BorderSizePixel = 0; UserDot.ZIndex = 104; UserDot.Parent = UserPill
 Instance.new("UICorner", UserDot).CornerRadius = UDim.new(1, 0)
+local UserDotGrad = Instance.new("UIGradient", UserDot)
+UserDotGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, C.accent2), ColorSequenceKeypoint.new(1, C.accent)})
+UserDotGrad.Rotation = 45
 local UserInitial = Instance.new("TextLabel")
 UserInitial.Size = UDim2.new(1, 0, 1, 0); UserInitial.BackgroundTransparency = 1
-UserInitial.Text = string.sub(LocalPlayer.DisplayName, 1, 1); UserInitial.TextColor3 = Color3.fromRGB(8,10,14)
-UserInitial.TextSize = 12; UserInitial.Font = Enum.Font.GothamBlack; UserInitial.ZIndex = 105; UserInitial.Parent = UserDot
+UserInitial.Text = string.sub(LocalPlayer.DisplayName, 1, 1); UserInitial.TextColor3 = Color3.fromRGB(9, 11, 16)
+UserInitial.TextSize = 13; UserInitial.Font = Enum.Font.GothamBlack; UserInitial.ZIndex = 105; UserInitial.Parent = UserDot
+
 local UserName = Instance.new("TextLabel")
-UserName.Size = UDim2.new(1, -44, 1, 0); UserName.Position = UDim2.new(0, 34, 0, 0)
+UserName.Size = UDim2.new(1, -58, 1, 0); UserName.Position = UDim2.new(0, 36, 0, 0)
 UserName.BackgroundTransparency = 1; UserName.Text = LocalPlayer.DisplayName; UserName.TextColor3 = C.text; UserName.TextSize = 12
 UserName.Font = Enum.Font.GothamMedium; UserName.TextXAlignment = Enum.TextXAlignment.Left
 UserName.TextTruncate = Enum.TextTruncate.AtEnd; UserName.ZIndex = 104; UserName.Parent = UserPill
 
+local OnlineDot = Instance.new("Frame")
+OnlineDot.Size = UDim2.new(0, 7, 0, 7); OnlineDot.Position = UDim2.new(1, -16, 0.5, -3.5)
+OnlineDot.BackgroundColor3 = C.good; OnlineDot.BorderSizePixel = 0; OnlineDot.ZIndex = 104; OnlineDot.Parent = UserPill
+Instance.new("UICorner", OnlineDot).CornerRadius = UDim.new(1, 0)
+
 local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 34, 0, 34); CloseBtn.Position = UDim2.new(1, -48, 0.5, -17)
+CloseBtn.Size = UDim2.new(0, 36, 0, 36); CloseBtn.Position = UDim2.new(1, -54, 0.5, -18)
 CloseBtn.BackgroundColor3 = C.panelHi; CloseBtn.BackgroundTransparency = 1; CloseBtn.BorderSizePixel = 0
-CloseBtn.Text = "×"; CloseBtn.TextSize = 22; CloseBtn.TextColor3 = C.sub; CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.Text = "×"; CloseBtn.TextSize = 24; CloseBtn.TextColor3 = C.sub; CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.AutoButtonColor = false; CloseBtn.Active = true; CloseBtn.ZIndex = 104; CloseBtn.Parent = TopBar
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 8)
-CloseBtn.MouseEnter:Connect(function() TweenService:Create(CloseBtn, TweenInfo.new(0.15), {TextColor3 = C.accent, BackgroundTransparency = 0.4}):Play() end)
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 9)
+CloseBtn.MouseEnter:Connect(function() TweenService:Create(CloseBtn, TweenInfo.new(0.15), {TextColor3 = C.accent, BackgroundTransparency = 0.35}):Play() end)
 CloseBtn.MouseLeave:Connect(function() TweenService:Create(CloseBtn, TweenInfo.new(0.15), {TextColor3 = C.sub, BackgroundTransparency = 1}):Play() end)
 CloseBtn.MouseButton1Click:Connect(function() MainGui:Destroy() end)
 
 local DragHandle = Instance.new("TextButton")
-DragHandle.Size = UDim2.new(1, -260, 1, 0); DragHandle.BackgroundTransparency = 1; DragHandle.Text = ""
+DragHandle.Size = UDim2.new(1, -290, 1, 0); DragHandle.BackgroundTransparency = 1; DragHandle.Text = ""
 DragHandle.Active = true; DragHandle.ZIndex = 102; DragHandle.Parent = TopBar
 DragHandle.MouseButton1Down:Connect(function()
     activeDragHandler = true
@@ -215,23 +237,39 @@ DragHandle.MouseButton1Down:Connect(function()
     end)
 end)
 
-local FOOT_H = 30
+-- Footer
+local FOOT_H = 36
 local Footer = Instance.new("Frame")
 Footer.Size = UDim2.new(1, 0, 0, FOOT_H); Footer.Position = UDim2.new(0, 0, 1, -FOOT_H)
-Footer.BackgroundColor3 = C.panel; Footer.BackgroundTransparency = 0.4; Footer.BorderSizePixel = 0
+Footer.BackgroundColor3 = C.panel; Footer.BackgroundTransparency = 0.35; Footer.BorderSizePixel = 0
 Footer.ZIndex = 101; Footer.Parent = MainFrame
-Instance.new("UICorner", Footer).CornerRadius = UDim.new(0, 16)
+Instance.new("UICorner", Footer).CornerRadius = UDim.new(0, 18)
 local FooterTopLine = Instance.new("Frame")
-FooterTopLine.Size = UDim2.new(1, 0, 0, 1); FooterTopLine.BackgroundColor3 = C.line; FooterTopLine.BorderSizePixel = 0; FooterTopLine.ZIndex = 102; FooterTopLine.Parent = Footer
+FooterTopLine.Size = UDim2.new(1, 0, 0, 1); FooterTopLine.BackgroundColor3 = C.line
+FooterTopLine.BorderSizePixel = 0; FooterTopLine.ZIndex = 102; FooterTopLine.Parent = Footer
+
+local KbdChip = Instance.new("Frame")
+KbdChip.Size = UDim2.new(0, 46, 0, 20); KbdChip.Position = UDim2.new(0, 20, 0.5, -10)
+KbdChip.BackgroundColor3 = C.panelHi; KbdChip.BackgroundTransparency = 0.2; KbdChip.BorderSizePixel = 0
+KbdChip.ZIndex = 103; KbdChip.Parent = Footer
+Instance.new("UICorner", KbdChip).CornerRadius = UDim.new(0, 5)
+local KbdStroke = Instance.new("UIStroke", KbdChip); KbdStroke.Color = C.line; KbdStroke.Thickness = 1
+local KbdText = Instance.new("TextLabel")
+KbdText.Size = UDim2.new(1, 0, 1, 0); KbdText.BackgroundTransparency = 1
+KbdText.Text = "RShift"; KbdText.TextColor3 = C.text; KbdText.TextSize = 11; KbdText.Font = Enum.Font.GothamBold
+KbdText.ZIndex = 104; KbdText.Parent = KbdChip
+
 local KeyHint = Instance.new("TextLabel")
-KeyHint.Size = UDim2.new(0, 400, 1, 0); KeyHint.Position = UDim2.new(0, 20, 0, 0)
-KeyHint.BackgroundTransparency = 1; KeyHint.Text = "RShift  ·  toggle menu  ·  config auto-saves"
+KeyHint.Size = UDim2.new(0, 220, 1, 0); KeyHint.Position = UDim2.new(0, 74, 0, 0)
+KeyHint.BackgroundTransparency = 1; KeyHint.Text = "toggle menu"
 KeyHint.TextColor3 = C.dim; KeyHint.TextSize = 11; KeyHint.Font = Enum.Font.GothamMedium
 KeyHint.TextXAlignment = Enum.TextXAlignment.Left; KeyHint.ZIndex = 103; KeyHint.Parent = Footer
+
 local FpsLabel = Instance.new("TextLabel")
-FpsLabel.Size = UDim2.new(0, 140, 1, 0); FpsLabel.Position = UDim2.new(1, -160, 0, 0)
-FpsLabel.BackgroundTransparency = 1; FpsLabel.Text = "60 FPS"; FpsLabel.TextColor3 = C.sub; FpsLabel.TextSize = 11
-FpsLabel.Font = Enum.Font.GothamMedium; FpsLabel.TextXAlignment = Enum.TextXAlignment.Right; FpsLabel.ZIndex = 103; FpsLabel.Parent = Footer
+FpsLabel.Size = UDim2.new(0, 120, 1, 0); FpsLabel.Position = UDim2.new(1, -140, 0, 0)
+FpsLabel.BackgroundTransparency = 1; FpsLabel.Text = "60 FPS"; FpsLabel.TextColor3 = C.good
+FpsLabel.TextSize = 11; FpsLabel.Font = Enum.Font.GothamBold
+FpsLabel.TextXAlignment = Enum.TextXAlignment.Right; FpsLabel.ZIndex = 103; FpsLabel.Parent = Footer
 
 local footerFrameTimes = {}
 RunService.RenderStepped:Connect(function(dt)
@@ -239,39 +277,33 @@ RunService.RenderStepped:Connect(function(dt)
     if #footerFrameTimes > 30 then table.remove(footerFrameTimes, 1) end
     local sum = 0
     for _, t in ipairs(footerFrameTimes) do sum = sum + t end
-    FpsLabel.Text = math.floor(#footerFrameTimes / math.max(sum, 0.0001)) .. " FPS"
+    local fps = math.floor(#footerFrameTimes / math.max(sum, 0.0001))
+    FpsLabel.Text = fps .. " FPS"
+    local col = fps >= 55 and C.good or (fps >= 30 and C.warn or C.off)
+    FpsLabel.TextColor3 = col
 end)
 
-local SIDE_W = 170
+-- Sidebar
+local SIDE_W = 180
 local Sidebar = Instance.new("Frame")
 Sidebar.Size = UDim2.new(0, SIDE_W, 1, -(TOP_H + FOOT_H)); Sidebar.Position = UDim2.new(0, 0, 0, TOP_H)
 Sidebar.BackgroundColor3 = C.panel; Sidebar.BackgroundTransparency = 0.55; Sidebar.BorderSizePixel = 0
 Sidebar.ZIndex = 101; Sidebar.Parent = MainFrame
 Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 12)
 local SidebarLayout = Instance.new("UIListLayout", Sidebar)
-SidebarLayout.Padding = UDim.new(0, 4); SidebarLayout.SortOrder = Enum.SortOrder.LayoutOrder
+SidebarLayout.Padding = UDim.new(0, 6); SidebarLayout.SortOrder = Enum.SortOrder.LayoutOrder
 local SidebarPadding = Instance.new("UIPadding", Sidebar)
-SidebarPadding.PaddingTop = UDim.new(0, 14); SidebarPadding.PaddingLeft = UDim.new(0, 12)
-SidebarPadding.PaddingRight = UDim.new(0, 12); SidebarPadding.PaddingBottom = UDim.new(0, 18)
+SidebarPadding.PaddingTop = UDim.new(0, 16); SidebarPadding.PaddingLeft = UDim.new(0, 14)
+SidebarPadding.PaddingRight = UDim.new(0, 14); SidebarPadding.PaddingBottom = UDim.new(0, 18)
 
--- Search
 local SearchBox = Instance.new("TextBox")
-SearchBox.Size = UDim2.new(1, 0, 0, 30)
-SearchBox.BackgroundColor3 = C.panelLo
-SearchBox.BackgroundTransparency = 0.15
-SearchBox.BorderSizePixel = 0
-SearchBox.Text = ""
-SearchBox.PlaceholderText = "Search controls..."
-SearchBox.PlaceholderColor3 = C.dim
-SearchBox.TextColor3 = C.text
-SearchBox.TextSize = 12
-SearchBox.Font = Enum.Font.GothamMedium
-SearchBox.TextXAlignment = Enum.TextXAlignment.Left
-SearchBox.ClearTextOnFocus = false
-SearchBox.LayoutOrder = 0
-SearchBox.ZIndex = 102
-SearchBox.Parent = Sidebar
-Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 8)
+SearchBox.Size = UDim2.new(1, 0, 0, 36)
+SearchBox.BackgroundColor3 = C.panelLo; SearchBox.BackgroundTransparency = 0.1; SearchBox.BorderSizePixel = 0
+SearchBox.Text = ""; SearchBox.PlaceholderText = "Search controls..."; SearchBox.PlaceholderColor3 = C.dim
+SearchBox.TextColor3 = C.text; SearchBox.TextSize = 12; SearchBox.Font = Enum.Font.GothamMedium
+SearchBox.TextXAlignment = Enum.TextXAlignment.Left; SearchBox.ClearTextOnFocus = false
+SearchBox.LayoutOrder = 0; SearchBox.ZIndex = 102; SearchBox.Parent = Sidebar
+Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 9)
 local SearchStroke = Instance.new("UIStroke", SearchBox); SearchStroke.Color = C.line; SearchStroke.Thickness = 1; SearchStroke.Transparency = 0.3
 local SearchPad = Instance.new("UIPadding", SearchBox); SearchPad.PaddingLeft = UDim.new(0, 10); SearchPad.PaddingRight = UDim.new(0, 10)
 
@@ -284,37 +316,39 @@ end)
 
 local NavLabel = Instance.new("TextLabel")
 NavLabel.Size = UDim2.new(1, 0, 0, 18); NavLabel.BackgroundTransparency = 1; NavLabel.Text = "NAVIGATION"
-NavLabel.TextColor3 = C.dim; NavLabel.TextSize = 10; NavLabel.Font = Enum.Font.GothamBold
+NavLabel.TextColor3 = C.dim; NavLabel.TextSize = 9; NavLabel.Font = Enum.Font.GothamBold
 NavLabel.TextXAlignment = Enum.TextXAlignment.Left; NavLabel.LayoutOrder = 1; NavLabel.ZIndex = 102; NavLabel.Parent = Sidebar
 local NavPadding = Instance.new("UIPadding", NavLabel); NavPadding.PaddingLeft = UDim.new(0, 4)
 
+-- Content
 local Content = Instance.new("Frame")
-Content.Size = UDim2.new(1, -(SIDE_W + 250), 1, -(TOP_H + FOOT_H + 20))
+Content.Size = UDim2.new(1, -(SIDE_W + 270), 1, -(TOP_H + FOOT_H + 20))
 Content.Position = UDim2.new(0, SIDE_W + 10, 0, TOP_H + 10)
 Content.BackgroundColor3 = C.panel; Content.BackgroundTransparency = 0.85; Content.BorderSizePixel = 0
 Content.ZIndex = 101; Content.Parent = MainFrame
-Instance.new("UICorner", Content).CornerRadius = UDim.new(0, 12)
+Instance.new("UICorner", Content).CornerRadius = UDim.new(0, 14)
 local ContentStroke = Instance.new("UIStroke", Content); ContentStroke.Color = C.line; ContentStroke.Thickness = 1; ContentStroke.Transparency = 0.3
 local ContentPadding = Instance.new("UIPadding", Content)
 ContentPadding.PaddingTop = UDim.new(0, 18); ContentPadding.PaddingBottom = UDim.new(0, 18)
-ContentPadding.PaddingLeft = UDim.new(0, 16); ContentPadding.PaddingRight = UDim.new(0, 16)
+ContentPadding.PaddingLeft = UDim.new(0, 18); ContentPadding.PaddingRight = UDim.new(0, 18)
 
-local RIGHT_W = 220
+-- Right sidebar
+local RIGHT_W = 240
 local RightSidebar = Instance.new("Frame")
 RightSidebar.Size = UDim2.new(0, RIGHT_W, 1, -(TOP_H + FOOT_H + 20))
 RightSidebar.Position = UDim2.new(1, -(RIGHT_W + 10), 0, TOP_H + 10)
 RightSidebar.BackgroundColor3 = C.panel; RightSidebar.BackgroundTransparency = 0.55; RightSidebar.BorderSizePixel = 0
 RightSidebar.ZIndex = 101; RightSidebar.Parent = MainFrame
-Instance.new("UICorner", RightSidebar).CornerRadius = UDim.new(0, 12)
+Instance.new("UICorner", RightSidebar).CornerRadius = UDim.new(0, 14)
 local RightStroke = Instance.new("UIStroke", RightSidebar); RightStroke.Color = C.line; RightStroke.Thickness = 1; RightStroke.Transparency = 0.3
 
 local AvatarBox = Instance.new("ViewportFrame")
-AvatarBox.Size = UDim2.new(0, 190, 0, 190); AvatarBox.Position = UDim2.new(0.5, -95, 0, 16)
-AvatarBox.BackgroundColor3 = C.bg; AvatarBox.BackgroundTransparency = 0.3; AvatarBox.BorderSizePixel = 0
+AvatarBox.Size = UDim2.new(0, 208, 0, 208); AvatarBox.Position = UDim2.new(0.5, -104, 0, 16)
+AvatarBox.BackgroundColor3 = C.bg; AvatarBox.BackgroundTransparency = 0.25; AvatarBox.BorderSizePixel = 0
 AvatarBox.ZIndex = 102; AvatarBox.Parent = RightSidebar
 AvatarBox.Ambient = Color3.new(1.25, 1.25, 1.25); AvatarBox.LightColor = Color3.new(1,1,1)
-Instance.new("UICorner", AvatarBox).CornerRadius = UDim.new(0, 10)
-local AvatarStroke = Instance.new("UIStroke", AvatarBox); AvatarStroke.Color = C.accent; AvatarStroke.Thickness = 1; AvatarStroke.Transparency = 0.4
+Instance.new("UICorner", AvatarBox).CornerRadius = UDim.new(0, 12)
+local AvatarStroke = Instance.new("UIStroke", AvatarBox); AvatarStroke.Color = C.accent; AvatarStroke.Thickness = 1.5; AvatarStroke.Transparency = 0.3
 local ViewportCam = Instance.new("Camera", AvatarBox); AvatarBox.CurrentCamera = ViewportCam
 local WorldModel = Instance.new("WorldModel", AvatarBox)
 
@@ -341,78 +375,79 @@ RunService.RenderStepped:Connect(function()
 end)
 
 local NameLabel = Instance.new("TextLabel")
-NameLabel.Size = UDim2.new(1, -24, 0, 20); NameLabel.Position = UDim2.new(0, 12, 0, 214)
-NameLabel.BackgroundTransparency = 1; NameLabel.Text = LocalPlayer.DisplayName; NameLabel.TextColor3 = C.text; NameLabel.TextSize = 14
+NameLabel.Size = UDim2.new(1, -28, 0, 22); NameLabel.Position = UDim2.new(0, 14, 0, 232)
+NameLabel.BackgroundTransparency = 1; NameLabel.Text = LocalPlayer.DisplayName; NameLabel.TextColor3 = C.text; NameLabel.TextSize = 15
 NameLabel.Font = Enum.Font.GothamBold; NameLabel.TextXAlignment = Enum.TextXAlignment.Left
 NameLabel.TextTruncate = Enum.TextTruncate.AtEnd; NameLabel.ZIndex = 102; NameLabel.Parent = RightSidebar
+
 local HandleLabel = Instance.new("TextLabel")
-HandleLabel.Size = UDim2.new(1, -24, 0, 14); HandleLabel.Position = UDim2.new(0, 12, 0, 234)
+HandleLabel.Size = UDim2.new(1, -28, 0, 16); HandleLabel.Position = UDim2.new(0, 14, 0, 254)
 HandleLabel.BackgroundTransparency = 1; HandleLabel.Text = "@" .. LocalPlayer.Name; HandleLabel.TextColor3 = C.sub
 HandleLabel.TextSize = 11; HandleLabel.Font = Enum.Font.GothamMedium; HandleLabel.TextXAlignment = Enum.TextXAlignment.Left
 HandleLabel.ZIndex = 102; HandleLabel.Parent = RightSidebar
 
-local function makeStatusPill(yPos, labelText)
+local function makeStatusPill(yPos, labelText, glyph)
     local pill = Instance.new("Frame")
-    pill.Size = UDim2.new(1, -24, 0, 30); pill.Position = UDim2.new(0, 12, 0, yPos)
+    pill.Size = UDim2.new(1, -28, 0, 34); pill.Position = UDim2.new(0, 14, 0, yPos)
     pill.BackgroundColor3 = C.panelHi; pill.BackgroundTransparency = 0.2; pill.BorderSizePixel = 0
     pill.ZIndex = 103; pill.Parent = RightSidebar
-    Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 8)
-    local dot = Instance.new("Frame")
-    dot.Size = UDim2.new(0, 7, 0, 7); dot.Position = UDim2.new(0, 10, 0.5, -3.5)
-    dot.BackgroundColor3 = C.off; dot.BorderSizePixel = 0; dot.ZIndex = 104; dot.Parent = pill
-    Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+    Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 9)
+    local ps = Instance.new("UIStroke", pill); ps.Color = C.line; ps.Thickness = 1; ps.Transparency = 0.5
+    local icon = Instance.new("TextLabel")
+    icon.Size = UDim2.new(0, 18, 1, 0); icon.Position = UDim2.new(0, 8, 0, 0)
+    icon.BackgroundTransparency = 1; icon.Text = glyph; icon.TextColor3 = C.sub
+    icon.TextSize = 13; icon.Font = Enum.Font.GothamBold; icon.ZIndex = 104; icon.Parent = pill
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -30, 1, 0); lbl.Position = UDim2.new(0, 24, 0, 0)
+    lbl.Size = UDim2.new(1, -70, 1, 0); lbl.Position = UDim2.new(0, 30, 0, 0)
     lbl.BackgroundTransparency = 1; lbl.Text = labelText; lbl.TextColor3 = C.text; lbl.TextSize = 12
     lbl.Font = Enum.Font.GothamMedium; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 104; lbl.Parent = pill
     local val = Instance.new("TextLabel")
-    val.Size = UDim2.new(0, 50, 1, 0); val.Position = UDim2.new(1, -58, 0, 0)
+    val.Size = UDim2.new(0, 40, 1, 0); val.Position = UDim2.new(1, -46, 0, 0)
     val.BackgroundTransparency = 1; val.Text = "OFF"; val.TextColor3 = C.off; val.TextSize = 11
     val.Font = Enum.Font.GothamBold; val.TextXAlignment = Enum.TextXAlignment.Right; val.ZIndex = 104; val.Parent = pill
-    return { dot = dot, val = val }
+    local dot = Instance.new("Frame")
+    dot.Size = UDim2.new(0, 6, 0, 6); dot.Position = UDim2.new(1, -14, 0.5, -3)
+    dot.BackgroundColor3 = C.off; dot.BorderSizePixel = 0; dot.ZIndex = 104; dot.Parent = pill
+    Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+    return { dot = dot, val = val, pill = pill, icon = icon }
 end
-local statusAimbot = makeStatusPill(256, "Aimbot")
-local statusESP = makeStatusPill(290, "ESP")
-local statusChams = makeStatusPill(324, "Chams")
-local statusTrigger = makeStatusPill(358, "Triggerbot")
+local statusAimbot = makeStatusPill(278, "Aimbot", "A")
+local statusESP = makeStatusPill(316, "ESP", "E")
+local statusChams = makeStatusPill(354, "Chams", "C")
+local statusTrigger = makeStatusPill(392, "Triggerbot", "T")
 
--- =========================================================
--- TAB LOGIC (5 tabs now)
--- =========================================================
+-- Tabs
 local TabPages, TabButtons, TabDots, TabBadges = {}, {}, {}, {}
 local ActiveTab = 1
 local ActiveRail = nil
 
 local function makeTab(idx, name, glyph)
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 44); btn.BackgroundColor3 = C.panelHi; btn.BackgroundTransparency = 1
+    btn.Size = UDim2.new(1, 0, 0, 48); btn.BackgroundColor3 = C.panelHi; btn.BackgroundTransparency = 1
     btn.BorderSizePixel = 0; btn.Text = ""; btn.AutoButtonColor = false; btn.Active = true
     btn.ZIndex = 102; btn.LayoutOrder = idx + 1; btn.Parent = Sidebar
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
     local hoverStroke = Instance.new("UIStroke", btn); hoverStroke.Color = C.accent; hoverStroke.Thickness = 1; hoverStroke.Transparency = 1
-
     local monogram = Instance.new("Frame")
-    monogram.Size = UDim2.new(0, 26, 0, 26); monogram.Position = UDim2.new(0, 10, 0.5, -13)
-    monogram.BackgroundColor3 = C.panelHi; monogram.BackgroundTransparency = 0.3; monogram.BorderSizePixel = 0
+    monogram.Size = UDim2.new(0, 30, 0, 30); monogram.Position = UDim2.new(0, 10, 0.5, -15)
+    monogram.BackgroundColor3 = C.panelHi; monogram.BackgroundTransparency = 0.35; monogram.BorderSizePixel = 0
     monogram.ZIndex = 103; monogram.Parent = btn
-    Instance.new("UICorner", monogram).CornerRadius = UDim.new(0, 7)
+    Instance.new("UICorner", monogram).CornerRadius = UDim.new(0, 8)
     local mgl = Instance.new("TextLabel")
     mgl.Size = UDim2.new(1, 0, 1, 0); mgl.BackgroundTransparency = 1; mgl.Text = glyph
-    mgl.TextColor3 = idx == 1 and C.accent or C.sub; mgl.TextSize = 13; mgl.Font = Enum.Font.GothamBlack
+    mgl.TextColor3 = idx == 1 and C.accent or C.sub; mgl.TextSize = 14; mgl.Font = Enum.Font.GothamBlack
     mgl.ZIndex = 104; mgl.Parent = monogram
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -70, 1, 0); lbl.Position = UDim2.new(0, 44, 0, 0)
+    lbl.Size = UDim2.new(1, -76, 1, 0); lbl.Position = UDim2.new(0, 48, 0, 0)
     lbl.BackgroundTransparency = 1; lbl.Text = name; lbl.TextColor3 = idx == 1 and C.text or C.sub
     lbl.TextSize = 13; lbl.Font = Enum.Font.GothamMedium; lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.ZIndex = 103; lbl.Parent = btn
-
     local badge = Instance.new("TextLabel")
-    badge.Size = UDim2.new(0, 18, 0, 16); badge.Position = UDim2.new(1, -24, 0.5, -8)
+    badge.Size = UDim2.new(0, 20, 0, 18); badge.Position = UDim2.new(1, -28, 0.5, -9)
     badge.BackgroundColor3 = C.accent; badge.BackgroundTransparency = 0.82
     badge.Text = ""; badge.TextColor3 = C.accent; badge.TextSize = 10; badge.Font = Enum.Font.GothamBold
     badge.Visible = false; badge.ZIndex = 104; badge.Parent = btn
-    Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 5)
-
+    Instance.new("UICorner", badge).CornerRadius = UDim.new(1, 0)
     local page = Instance.new("ScrollingFrame")
     page.Size = UDim2.new(1, 0, 1, 0); page.BackgroundTransparency = 1; page.BorderSizePixel = 0
     page.ScrollBarThickness = 0; page.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -420,16 +455,14 @@ local function makeTab(idx, name, glyph)
     page.ZIndex = 101; page.Parent = Content
     local layout = Instance.new("UIListLayout", page)
     layout.SortOrder = Enum.SortOrder.LayoutOrder; layout.Padding = UDim.new(0, 8)
-
     TabButtons[idx] = btn; TabPages[idx] = page; TabBadges[idx] = badge
     TabDots[idx] = { monogram = monogram, glyph = mgl, label = lbl }
-
     if idx == 1 then
         ActiveRail = Instance.new("Frame")
-        ActiveRail.Size = UDim2.new(0, 3, 0, 22); ActiveRail.Position = UDim2.new(0, 0, 0.5, -11)
+        ActiveRail.Size = UDim2.new(0, 3, 0, 24); ActiveRail.Position = UDim2.new(0, 0, 0.5, -12)
         ActiveRail.BackgroundColor3 = C.accent; ActiveRail.BorderSizePixel = 0; ActiveRail.ZIndex = 104; ActiveRail.Parent = btn
         Instance.new("UICorner", ActiveRail).CornerRadius = UDim.new(1, 0)
-        local rg = Instance.new("UIStroke", ActiveRail); rg.Color = C.accent; rg.Thickness = 1; rg.Transparency = 0.5
+        local rg = Instance.new("UIStroke", ActiveRail); rg.Color = C.accent; rg.Thickness = 1; rg.Transparency = 0.4
         TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundTransparency = 0.78}):Play()
         TweenService:Create(monogram, TweenInfo.new(0.2), {BackgroundColor3 = C.accent, BackgroundTransparency = 0.4}):Play()
     end
@@ -451,10 +484,10 @@ local function makeTab(idx, name, glyph)
         if ActiveTab == idx then return end
         if ActiveRail then ActiveRail:Destroy() end
         ActiveRail = Instance.new("Frame")
-        ActiveRail.Size = UDim2.new(0, 3, 0, 22); ActiveRail.Position = UDim2.new(0, 0, 0.5, -11)
+        ActiveRail.Size = UDim2.new(0, 3, 0, 24); ActiveRail.Position = UDim2.new(0, 0, 0.5, -12)
         ActiveRail.BackgroundColor3 = C.accent; ActiveRail.BorderSizePixel = 0; ActiveRail.ZIndex = 104; ActiveRail.Parent = btn
         Instance.new("UICorner", ActiveRail).CornerRadius = UDim.new(1, 0)
-        local rg = Instance.new("UIStroke", ActiveRail); rg.Color = C.accent; rg.Thickness = 1; rg.Transparency = 0.5
+        local rg = Instance.new("UIStroke", ActiveRail); rg.Color = C.accent; rg.Thickness = 1; rg.Transparency = 0.4
         ActiveTab = idx
         for i, b in pairs(TabButtons) do
             local d = TabDots[i]
@@ -462,12 +495,12 @@ local function makeTab(idx, name, glyph)
                 TweenService:Create(b, TweenInfo.new(0.2), {BackgroundTransparency = 0.78}):Play()
                 TweenService:Create(d.label, TweenInfo.new(0.2), {TextColor3 = C.text}):Play()
                 TweenService:Create(d.monogram, TweenInfo.new(0.2), {BackgroundColor3 = C.accent, BackgroundTransparency = 0.4}):Play()
-                TweenService:Create(d.glyph, TweenInfo.new(0.2), {TextColor3 = Color3.fromRGB(8,10,14)}):Play()
+                TweenService:Create(d.glyph, TweenInfo.new(0.2), {TextColor3 = Color3.fromRGB(9,11,16)}):Play()
                 TabPages[i].Visible = true
             else
                 TweenService:Create(b, TweenInfo.new(0.2), {BackgroundTransparency = 1}):Play()
                 TweenService:Create(d.label, TweenInfo.new(0.2), {TextColor3 = C.sub}):Play()
-                TweenService:Create(d.monogram, TweenInfo.new(0.2), {BackgroundColor3 = C.panelHi, BackgroundTransparency = 0.3}):Play()
+                TweenService:Create(d.monogram, TweenInfo.new(0.2), {BackgroundColor3 = C.panelHi, BackgroundTransparency = 0.35}):Play()
                 TweenService:Create(d.glyph, TweenInfo.new(0.2), {TextColor3 = C.sub}):Play()
                 TabPages[i].Visible = false
             end
@@ -480,9 +513,7 @@ makeTab(3, "Combat", "C")
 makeTab(4, "Movement", "M")
 makeTab(5, "Misc", "X")
 
--- =========================================================
--- UI BUILDERS (same, plus search filter)
--- =========================================================
+-- UI builders
 local filterableItems = {}
 local filterableHeaders = {}
 
@@ -500,21 +531,23 @@ local function applySearch(query)
         h.Visible = not active
     end
 end
-
 SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
     applySearch(SearchBox.Text)
 end)
 
 local function makeHeader(parent, order, text)
     local container = Instance.new("Frame")
-    container.Size = UDim2.new(1, 0, 0, 26); container.BackgroundTransparency = 1
+    container.Size = UDim2.new(1, 0, 0, 30); container.BackgroundTransparency = 1
     container.LayoutOrder = order; container.ZIndex = 102; container.Parent = parent
     local bar = Instance.new("Frame")
-    bar.Size = UDim2.new(0, 3, 0, 12); bar.Position = UDim2.new(0, 0, 0.5, -6)
+    bar.Size = UDim2.new(0, 3, 0, 14); bar.Position = UDim2.new(0, 0, 0.5, -7)
     bar.BackgroundColor3 = C.accent; bar.BorderSizePixel = 0; bar.ZIndex = 103; bar.Parent = container
     Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+    local barGrad = Instance.new("UIGradient", bar)
+    barGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, C.accent), ColorSequenceKeypoint.new(1, C.accent2)})
+    barGrad.Rotation = 90
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -18, 1, 0); lbl.Position = UDim2.new(0, 14, 0, 0)
+    lbl.Size = UDim2.new(1, -22, 1, 0); lbl.Position = UDim2.new(0, 16, 0, 0)
     lbl.BackgroundTransparency = 1; lbl.Text = text; lbl.TextColor3 = C.sub; lbl.TextSize = 11
     lbl.Font = Enum.Font.GothamBold; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 103; lbl.Parent = container
     local line = Instance.new("Frame")
@@ -525,36 +558,33 @@ end
 
 local function makeToggle(parent, order, key, labelText, default)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 42); row.BackgroundColor3 = C.panelLo; row.BackgroundTransparency = 0.15
+    row.Size = UDim2.new(1, 0, 0, 46); row.BackgroundColor3 = C.panelLo; row.BackgroundTransparency = 0.1
     row.BorderSizePixel = 0; row.LayoutOrder = order; row.ZIndex = 102; row.Parent = parent
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
     local hoverStroke = Instance.new("UIStroke", row); hoverStroke.Color = C.accent; hoverStroke.Thickness = 1; hoverStroke.Transparency = 1
-
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -80, 1, 0); lbl.Position = UDim2.new(0, 16, 0, 0)
+    lbl.Size = UDim2.new(1, -84, 1, 0); lbl.Position = UDim2.new(0, 18, 0, 0)
     lbl.BackgroundTransparency = 1; lbl.Text = labelText; lbl.TextColor3 = C.text; lbl.TextSize = 13
     lbl.Font = Enum.Font.GothamMedium; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 103; lbl.Parent = row
-
     local switchBg = Instance.new("Frame")
-    switchBg.Size = UDim2.new(0, 46, 0, 24); switchBg.Position = UDim2.new(1, -58, 0.5, -12)
+    switchBg.Size = UDim2.new(0, 50, 0, 26); switchBg.Position = UDim2.new(1, -62, 0.5, -13)
     switchBg.BackgroundColor3 = default and C.accent or C.off; switchBg.BorderSizePixel = 0; switchBg.ZIndex = 103; switchBg.Parent = row
     Instance.new("UICorner", switchBg).CornerRadius = UDim.new(1, 0)
     local switchGlow = Instance.new("UIStroke", switchBg)
-    switchGlow.Color = C.accent; switchGlow.Thickness = 1; switchGlow.Transparency = default and 0.3 or 1
+    switchGlow.Color = C.accent; switchGlow.Thickness = 1.5; switchGlow.Transparency = default and 0.3 or 1
     local knob = Instance.new("Frame")
-    knob.Size = UDim2.new(0, 18, 0, 18)
-    knob.Position = default and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+    knob.Size = UDim2.new(0, 20, 0, 20)
+    knob.Position = default and UDim2.new(1, -23, 0.5, -10) or UDim2.new(0, 3, 0.5, -10)
     knob.BackgroundColor3 = Color3.new(1, 1, 1); knob.BorderSizePixel = 0; knob.ZIndex = 104; knob.Parent = switchBg
     Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
-
+    local knobShadow = Instance.new("UIStroke", knob); knobShadow.Color = Color3.new(0,0,0); knobShadow.Thickness = 1; knobShadow.Transparency = 0.7
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 1, 0); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Active = true; btn.ZIndex = 105; btn.Parent = row
-
     local stateObj = { active = default, onChange = {} }
     local function updateVisual(on)
         TweenService:Create(switchBg, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {BackgroundColor3 = on and C.accent or C.off}):Play()
         TweenService:Create(switchGlow, TweenInfo.new(0.25), {Transparency = on and 0.3 or 1}):Play()
-        TweenService:Create(knob, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {Position = on and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)}):Play()
+        TweenService:Create(knob, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {Position = on and UDim2.new(1, -23, 0.5, -10) or UDim2.new(0, 3, 0.5, -10)}):Play()
     end
     stateObj.set = function(v, silent)
         local b = v and true or false
@@ -580,26 +610,24 @@ end
 
 local function makeSlider(parent, order, key, labelText, minV, maxV, default)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 62); row.BackgroundColor3 = C.panelLo; row.BackgroundTransparency = 0.15
+    row.Size = UDim2.new(1, 0, 0, 70); row.BackgroundColor3 = C.panelLo; row.BackgroundTransparency = 0.1
     row.BorderSizePixel = 0; row.LayoutOrder = order; row.ZIndex = 102; row.Parent = parent
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
     local hoverStroke = Instance.new("UIStroke", row); hoverStroke.Color = C.accent; hoverStroke.Thickness = 1; hoverStroke.Transparency = 1
-
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -90, 0, 20); lbl.Position = UDim2.new(0, 16, 0, 8)
+    lbl.Size = UDim2.new(1, -94, 0, 20); lbl.Position = UDim2.new(0, 18, 0, 10)
     lbl.BackgroundTransparency = 1; lbl.Text = labelText; lbl.TextColor3 = C.text; lbl.TextSize = 13
     lbl.Font = Enum.Font.GothamMedium; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 103; lbl.Parent = row
-
     local chip = Instance.new("Frame")
-    chip.Size = UDim2.new(0, 50, 0, 22); chip.Position = UDim2.new(1, -66, 0, 7)
+    chip.Size = UDim2.new(0, 54, 0, 24); chip.Position = UDim2.new(1, -70, 0, 8)
     chip.BackgroundColor3 = C.accent; chip.BackgroundTransparency = 0.85; chip.BorderSizePixel = 0; chip.ZIndex = 103; chip.Parent = row
     Instance.new("UICorner", chip).CornerRadius = UDim.new(0, 6)
+    local chipStroke = Instance.new("UIStroke", chip); chipStroke.Color = C.accent; chipStroke.Thickness = 1; chipStroke.Transparency = 0.7
     local valLbl = Instance.new("TextLabel")
     valLbl.Size = UDim2.new(1, 0, 1, 0); valLbl.BackgroundTransparency = 1; valLbl.Text = tostring(default)
     valLbl.TextColor3 = C.accent; valLbl.TextSize = 12; valLbl.Font = Enum.Font.GothamBold; valLbl.ZIndex = 104; valLbl.Parent = chip
-
     local barBg = Instance.new("Frame")
-    barBg.Size = UDim2.new(1, -32, 0, 6); barBg.Position = UDim2.new(0, 16, 1, -18)
+    barBg.Size = UDim2.new(1, -36, 0, 8); barBg.Position = UDim2.new(0, 18, 1, -22)
     barBg.BackgroundColor3 = C.line; barBg.BorderSizePixel = 0; barBg.ZIndex = 103; barBg.Parent = row
     Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
     local fillFrac = (default - minV) / (maxV - minV)
@@ -608,16 +636,13 @@ local function makeSlider(parent, order, key, labelText, minV, maxV, default)
     Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
     local fillGrad = Instance.new("UIGradient", fill)
     fillGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, C.accent), ColorSequenceKeypoint.new(1, C.accent2)})
-
     local thumb = Instance.new("Frame")
-    thumb.Size = UDim2.new(0, 14, 0, 14); thumb.Position = UDim2.new(fillFrac, -7, 0.5, -7)
+    thumb.Size = UDim2.new(0, 18, 0, 18); thumb.Position = UDim2.new(fillFrac, -9, 0.5, -9)
     thumb.BackgroundColor3 = Color3.new(1, 1, 1); thumb.BorderSizePixel = 0; thumb.ZIndex = 106; thumb.Parent = barBg
     Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
     local thumbRing = Instance.new("UIStroke", thumb); thumbRing.Color = C.accent; thumbRing.Thickness = 1.5; thumbRing.Transparency = 0.3
-
     local grab = Instance.new("TextButton")
     grab.Size = UDim2.new(1, 0, 1, 0); grab.BackgroundTransparency = 1; grab.Text = ""; grab.Active = true; grab.ZIndex = 105; grab.Parent = row
-
     local value = default
     local valueChanged = {}
     local function setValue(v, silent)
@@ -626,7 +651,7 @@ local function makeSlider(parent, order, key, labelText, minV, maxV, default)
         valLbl.Text = tostring(value)
         local f = (value - minV) / (maxV - minV)
         fill.Size = UDim2.new(f, 0, 1, 0)
-        thumb.Position = UDim2.new(f, -7, 0.5, -7)
+        thumb.Position = UDim2.new(f, -9, 0.5, -9)
         if not silent then
             for _, cb in ipairs(valueChanged) do cb(value) end
             scheduleSave()
@@ -654,21 +679,19 @@ end
 
 local function makeRGBColorPicker(parent, order, key, labelText, defaultColor)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 124); row.BackgroundColor3 = C.panelLo; row.BackgroundTransparency = 0.15
+    row.Size = UDim2.new(1, 0, 0, 138); row.BackgroundColor3 = C.panelLo; row.BackgroundTransparency = 0.1
     row.BorderSizePixel = 0; row.LayoutOrder = order; row.ZIndex = 102; row.Parent = parent
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
     local hoverStroke = Instance.new("UIStroke", row); hoverStroke.Color = C.accent; hoverStroke.Thickness = 1; hoverStroke.Transparency = 1
-
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -80, 0, 18); lbl.Position = UDim2.new(0, 16, 0, 8)
+    lbl.Size = UDim2.new(1, -84, 0, 20); lbl.Position = UDim2.new(0, 18, 0, 10)
     lbl.BackgroundTransparency = 1; lbl.Text = labelText; lbl.TextColor3 = C.text; lbl.TextSize = 12
     lbl.Font = Enum.Font.GothamBold; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 103; lbl.Parent = row
     local swatch = Instance.new("Frame")
-    swatch.Size = UDim2.new(0, 54, 0, 22); swatch.Position = UDim2.new(1, -72, 0, 8)
+    swatch.Size = UDim2.new(0, 60, 0, 26); swatch.Position = UDim2.new(1, -76, 0, 8)
     swatch.BackgroundColor3 = defaultColor; swatch.BorderSizePixel = 0; swatch.ZIndex = 104; swatch.Parent = row
-    Instance.new("UICorner", swatch).CornerRadius = UDim.new(0, 6)
-    local ss = Instance.new("UIStroke", swatch); ss.Color = C.line; ss.Thickness = 1
-
+    Instance.new("UICorner", swatch).CornerRadius = UDim.new(0, 7)
+    local ss = Instance.new("UIStroke", swatch); ss.Color = C.line; ss.Thickness = 1; ss.Transparency = 0.3
     local state = { color = defaultColor, onChange = {} }
     local r = math.floor(defaultColor.R * 255 + 0.5)
     local g = math.floor(defaultColor.G * 255 + 0.5)
@@ -680,20 +703,20 @@ local function makeRGBColorPicker(parent, order, key, labelText, defaultColor)
     end
     local function makeMiniSlider(yPos, letter, currentVal, channelColor, updateFunc)
         local container = Instance.new("Frame")
-        container.Size = UDim2.new(1, -32, 0, 24); container.Position = UDim2.new(0, 16, 0, yPos)
+        container.Size = UDim2.new(1, -36, 0, 28); container.Position = UDim2.new(0, 18, 0, yPos)
         container.BackgroundTransparency = 1; container.ZIndex = 103; container.Parent = row
         local txt = Instance.new("TextLabel")
-        txt.Size = UDim2.new(0, 14, 1, 0); txt.BackgroundTransparency = 1; txt.Text = letter
+        txt.Size = UDim2.new(0, 16, 1, 0); txt.BackgroundTransparency = 1; txt.Text = letter
         txt.TextColor3 = channelColor; txt.TextSize = 12; txt.Font = Enum.Font.GothamBlack; txt.ZIndex = 104; txt.Parent = container
         local barBg = Instance.new("Frame")
-        barBg.Size = UDim2.new(1, -24, 0, 5); barBg.Position = UDim2.new(0, 20, 0.5, -2.5)
+        barBg.Size = UDim2.new(1, -28, 0, 6); barBg.Position = UDim2.new(0, 24, 0.5, -3)
         barBg.BackgroundColor3 = C.line; barBg.BorderSizePixel = 0; barBg.ZIndex = 103; barBg.Parent = container
         Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
         local fill = Instance.new("Frame")
         fill.Size = UDim2.new(currentVal / 255, 0, 1, 0); fill.BackgroundColor3 = channelColor; fill.BorderSizePixel = 0; fill.ZIndex = 104; fill.Parent = barBg
         Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
         local thumb = Instance.new("Frame")
-        thumb.Size = UDim2.new(0, 10, 0, 10); thumb.Position = UDim2.new(currentVal / 255, -5, 0.5, -5)
+        thumb.Size = UDim2.new(0, 12, 0, 12); thumb.Position = UDim2.new(currentVal / 255, -6, 0.5, -6)
         thumb.BackgroundColor3 = Color3.new(1, 1, 1); thumb.BorderSizePixel = 0; thumb.ZIndex = 106; thumb.Parent = barBg
         Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
         local grab = Instance.new("TextButton")
@@ -702,7 +725,7 @@ local function makeRGBColorPicker(parent, order, key, labelText, defaultColor)
             v = math.clamp(v, 0, 255)
             local f = v / 255
             fill.Size = UDim2.new(f, 0, 1, 0)
-            thumb.Position = UDim2.new(f, -5, 0.5, -5)
+            thumb.Position = UDim2.new(f, -6, 0.5, -6)
             updateFunc(v); updateSwatch()
             if not silent then
                 for _, cb in ipairs(state.onChange) do cb(state.color) end
@@ -717,9 +740,9 @@ local function makeRGBColorPicker(parent, order, key, labelText, defaultColor)
             end
         end)
     end
-    makeMiniSlider(34, "R", r, Color3.fromRGB(255, 90, 90), function(v) r = v end)
-    makeMiniSlider(60, "G", g, Color3.fromRGB(90, 220, 120), function(v) g = v end)
-    makeMiniSlider(86, "B", b, Color3.fromRGB(90, 160, 255), function(v) b = v end)
+    makeMiniSlider(38, "R", r, Color3.fromRGB(255, 90, 90), function(v) r = v end)
+    makeMiniSlider(66, "G", g, Color3.fromRGB(90, 220, 120), function(v) g = v end)
+    makeMiniSlider(94, "B", b, Color3.fromRGB(90, 160, 255), function(v) b = v end)
     state.set = function(color, silent)
         r = math.floor(color.R * 255 + 0.5); g = math.floor(color.G * 255 + 0.5); b = math.floor(color.B * 255 + 0.5)
         if channelSetters.R then channelSetters.R(r, true) end
@@ -736,9 +759,7 @@ local function makeRGBColorPicker(parent, order, key, labelText, defaultColor)
     return state
 end
 
--- =========================================================
--- TAB POPULATION
--- =========================================================
+-- Tab population
 makeHeader(TabPages[1], 1, "AIMBOT SETTINGS")
 local aimEnabled = makeToggle(TabPages[1], 2, "aimEnabled", "Enable Aimbot", false)
 local aimSticky = makeToggle(TabPages[1], 3, "aimSticky", "Sticky Aim", true)
@@ -775,7 +796,6 @@ local moveTP = makeToggle(TabPages[4], 4, "moveTP", "Third Person", false)
 local moveFly = makeToggle(TabPages[4], 5, "moveFly", "Infinite Yield Fly", false)
 local moveBhop = makeToggle(TabPages[4], 6, "moveBhop", "Bunnyhop", false)
 
--- NEW: Misc tab
 makeHeader(TabPages[5], 1, "MISC / QOL")
 local miscNoFog = makeToggle(TabPages[5], 2, "miscNoFog", "No Fog", false)
 local miscDayOnly = makeToggle(TabPages[5], 3, "miscDayOnly", "Day Only", false)
@@ -787,12 +807,9 @@ local miscJumpPower = makeSlider(TabPages[5], 8, "miscJumpPower", "Jump Power", 
 
 loadConfig()
 
--- =========================================================
--- TAB BADGES
--- =========================================================
+-- Tab badges
 local keyTabMap = {}
 local function registerKeyTab(key, tabIdx) keyTabMap[key] = tabIdx end
-
 for _, k in ipairs({"aimEnabled","aimSticky","aimTeam","aimHeadOnly","aimHideFov","aimTrigger"}) do registerKeyTab(k, 1) end
 for _, k in ipairs({"espEnabled","espBots","espTeam","espBox","espHealth","espSkeleton","espNames","espChams"}) do registerKeyTab(k, 2) end
 for _, k in ipairs({"combatAmmo","combatRapid","combatNoRecoil"}) do registerKeyTab(k, 3) end
@@ -821,14 +838,13 @@ task.spawn(function()
     end
 end)
 
--- =========================================================
--- STATUS PILLS
--- =========================================================
+-- Status pills
 local function updatePill(pill, on)
     local col = on and C.good or C.off
     pill.val.Text = on and "ON" or "OFF"
     TweenService:Create(pill.val, TweenInfo.new(0.2), {TextColor3 = col}):Play()
     TweenService:Create(pill.dot, TweenInfo.new(0.2), {BackgroundColor3 = col}):Play()
+    TweenService:Create(pill.icon, TweenInfo.new(0.2), {TextColor3 = on and C.accent or C.sub}):Play()
 end
 task.spawn(function()
     while task.wait(0.25) do
@@ -839,9 +855,7 @@ task.spawn(function()
     end
 end)
 
--- =========================================================
--- LOGIC
--- =========================================================
+-- Logic helpers
 local function getTeam(player)
     if player.Team then return player.Team end
     for k, v in pairs(player:GetAttributes()) do
@@ -905,7 +919,6 @@ local function getAliveHum(player)
     if hum and hum.Health > 0 then return hum end
     return nil
 end
-
 local function getHead(player, headOnly)
     local char = getCharacter(player)
     if not char then return nil end
@@ -921,14 +934,11 @@ local function getHead(player, headOnly)
     end
     return nil
 end
-
 local function screenDistance(screenPos)
     return (Vector2.new(screenPos.X, screenPos.Y) - UserInputService:GetMouseLocation()).Magnitude
 end
 
--- =========================================================
--- BOT CACHE
--- =========================================================
+-- Bot cache
 local botCache = {}
 task.spawn(function()
     while task.wait(1) do
@@ -957,11 +967,8 @@ task.spawn(function()
     end
 end)
 
--- =========================================================
--- AIMBOT + TRIGGERBOT
--- =========================================================
+-- Aim helpers
 local lockedTarget = nil
-
 local function getAllTargets()
     local targets = {}
     local headOnly = aimHeadOnly.active
@@ -1019,6 +1026,7 @@ end
 local function isTargetVisible(target)
     if not target or not target.Head or not target.Head.Parent then return false end
     local cam = workspace.CurrentCamera
+    if not cam then return false end
     local origin = cam.CFrame.Position
     local dir = target.Head.Position - origin
     local params = RaycastParams.new()
@@ -1028,156 +1036,187 @@ local function isTargetVisible(target)
     if target.Character then table.insert(filter, target.Character) end
     params.FilterDescendantsInstances = filter
     local result = workspace:Raycast(origin, dir, params)
-    return result == nil or result.Instance == target.Head
+    if result == nil then return true end
+    if result.Instance == target.Head then return true end
+    if target.Character and result.Instance:IsDescendantOf(target.Character) then return true end
+    return false
 end
 
 -- =========================================================
--- ANTI-RECOIL (fixed)
+-- ANTI-RECOIL — hooks-only. No camera writes. No flicker.
 -- =========================================================
--- Strategy 1: hook common recoil functions if they exist.
--- Strategy 2: camera stabilization fallback.
+local recoilModuleRefs = {}
 local recoilHooked = false
-local originalWeaponKick = nil
-local originalSetRecoil = nil
-local recoilCameraController = nil
-local lastCameraCFrame = nil
-local lastCameraTime = 0
+
+local RECOIL_FN_NAMES = {
+    "weaponKick", "setWeaponRecoil", "applyRecoil", "addRecoil", "kick",
+    "recoil", "cameraKick", "shake", "applyCameraShake", "setCameraShake",
+    "applyWeaponRecoil", "weaponRecoil", "cameraRecoil", "addCameraKick",
+}
+
+local function tryHookRecoilModule(mod)
+    if type(mod) ~= "table" then return false end
+    local hooked = false
+    for _, fnName in ipairs(RECOIL_FN_NAMES) do
+        if type(mod[fnName]) == "function" then
+            local orig = mod[fnName]
+            mod[fnName] = function(...)
+                if combatNoRecoil.active then return end
+                return orig(...)
+            end
+            table.insert(recoilModuleRefs, { mod = mod, name = fnName, orig = orig })
+            hooked = true
+        end
+    end
+    return hooked
+end
 
 local function installRecoilHooks()
     if recoilHooked then return end
-    local ok, controllers = pcall(function()
-        return ReplicatedStorage:FindFirstChild("Controllers")
-    end)
-    if ok and controllers then
-        local cc = controllers:FindFirstChild("CameraController")
-        if cc and cc:IsA("ModuleScript") then
-            local okReq, cameraController = pcall(require, cc)
-            if okReq and type(cameraController) == "table" then
-                recoilCameraController = cameraController
-                originalWeaponKick = cameraController.weaponKick
-                originalSetRecoil = cameraController.setWeaponRecoil
-                if type(originalWeaponKick) == "function" then
-                    cameraController.weaponKick = function(...)
-                        if combatNoRecoil.active then return end
-                        return originalWeaponKick(...)
-                    end
-                end
-                if type(originalSetRecoil) == "function" then
-                    cameraController.setWeaponRecoil = function(...)
-                        if combatNoRecoil.active then return end
-                        return originalSetRecoil(...)
-                    end
-                end
-                recoilHooked = true
+    local scanned = {}
+    local anyHooked = false
+
+    local function scanModule(desc)
+        if scanned[desc] then return end
+        scanned[desc] = true
+        local name = string.lower(desc.Name)
+        if not (name:find("camera") or name:find("weapon") or name:find("recoil") or name:find("kick") or name:find("shake") or name:find("gun")) then
+            return
+        end
+        local okReq, mod = pcall(require, desc)
+        if okReq and tryHookRecoilModule(mod) then
+            anyHooked = true
+        end
+    end
+
+    local function scanContainer(container)
+        if not container then return end
+        local ok, descs = pcall(function() return container:GetDescendants() end)
+        if not ok then return end
+        for _, desc in ipairs(descs) do
+            if desc:IsA("ModuleScript") then
+                scanModule(desc)
             end
         end
     end
+
+    scanContainer(ReplicatedStorage)
+    local sp = game:GetService("StarterPlayer")
+    if sp then
+        scanContainer(sp:FindFirstChild("StarterPlayerScripts"))
+        scanContainer(sp:FindFirstChild("StarterCharacterScripts"))
+    end
+
+    for _, path in ipairs({
+        {"Controllers", "CameraController"},
+        {"Controllers", "WeaponController"},
+        {"CameraController"},
+        {"RecoilController"},
+        {"WeaponRecoil"},
+    }) do
+        local current = ReplicatedStorage
+        for _, part in ipairs(path) do
+            current = current and current:FindFirstChild(part)
+        end
+        if current and current:IsA("ModuleScript") then
+            local okReq, mod = pcall(require, current)
+            if okReq and tryHookRecoilModule(mod) then
+                anyHooked = true
+            end
+        end
+    end
+
+    recoilHooked = anyHooked
 end
 
 local function uninstallRecoilHooks()
-    if recoilCameraController then
-        if type(originalWeaponKick) == "function" then
-            recoilCameraController.weaponKick = originalWeaponKick
-        end
-        if type(originalSetRecoil) == "function" then
-            recoilCameraController.setWeaponRecoil = originalSetRecoil
-        end
-    end
-    recoilHooked = false
-    recoilCameraController = nil
-    originalWeaponKick = nil
-    originalSetRecoil = nil
-end
-
--- Camera stabilization fallback: track camera CFrame while firing and
--- cancel sudden pitch changes that look like recoil.
-local recoilStabilizeActive = false
-local recoilStabilizeEnabled = false
-
-local function enableCameraStabilization()
-    if recoilStabilizeEnabled then return end
-    recoilStabilizeEnabled = true
-    lastCameraCFrame = workspace.CurrentCamera.CFrame
-    lastCameraTime = tick()
-end
-
-local function disableCameraStabilization()
-    recoilStabilizeEnabled = false
-    lastCameraCFrame = nil
-end
-
-RunService.RenderStepped:Connect(function()
-    if not combatNoRecoil.active then
-        if recoilHooked then uninstallRecoilHooks() end
-        if recoilStabilizeEnabled then disableCameraStabilization() end
-        return
-    end
-    if not recoilHooked then installRecoilHooks() end
-    if not recoilStabilizeEnabled then enableCameraStabilization() end
-
-    local cam = workspace.CurrentCamera
-    local now = tick()
-    if lastCameraCFrame and recoilStabilizeEnabled then
-        local dt = now - lastCameraTime
-        if dt > 0 and dt < 0.2 then
-            local _, lastPitch, _ = lastCameraCFrame:ToOrientation()
-            local _, currentPitch, _ = cam.CFrame:ToOrientation()
-            local pitchDelta = math.abs(currentPitch - lastPitch)
-            -- If pitch jumped sharply upward (recoil), clamp it back.
-            if pitchDelta > math.rad(3) then
-                local _, yaw, _ = cam.CFrame:ToOrientation()
-                local newPitch = lastPitch
-                cam.CFrame = CFrame.new(cam.CFrame.Position) * CFrame.fromOrientation(newPitch, yaw, 0)
+    for _, ref in ipairs(recoilModuleRefs) do
+        pcall(function()
+            if ref.mod and ref.name and ref.orig then
+                ref.mod[ref.name] = ref.orig
             end
+        end)
+    end
+    recoilModuleRefs = {}
+    recoilHooked = false
+end
+
+task.spawn(function()
+    while task.wait(0.5) do
+        if combatNoRecoil.active and not recoilHooked then
+            installRecoilHooks()
+        elseif not combatNoRecoil.active and recoilHooked then
+            uninstallRecoilHooks()
         end
     end
-    lastCameraCFrame = cam.CFrame
-    lastCameraTime = now
 end)
 
 -- =========================================================
--- TRIGGERBOT (fixed — rapid M1 via VirtualInputManager)
+-- TRIGGERBOT — crosshair fallback + rapid M1
 -- =========================================================
-local triggerbotCooldown = 0
+local triggerbotLastFire = 0
 RunService.RenderStepped:Connect(function()
     if not aimTrigger.active then return end
-    local now = tick()
-    if now - triggerbotCooldown < 0.03 then return end -- ~33 clicks/sec max
+    local now = os.clock()
+    if now - triggerbotLastFire < 0.01 then return end
+
     local target = lockedTarget
-    if not target or not target.Head or not target.Head.Parent then return end
+    if not target or not target.Head or not target.Head.Parent then
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        local center = cam.ViewportSize / 2
+        local best, bestDist = nil, 40
+        for _, t in ipairs(getAllTargets()) do
+            if t.Type == "Bot" and not espBots.active then continue end
+            if t.Head and t.Head.Parent then
+                local sp, onScreen = cam:WorldToViewportPoint(t.Head.Position)
+                if onScreen and sp.Z > 0 then
+                    local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        best = t
+                    end
+                end
+            end
+        end
+        target = best
+    end
+
+    if not target or not target.Head then return end
     if not isTargetVisible(target) then return end
 
-    -- Rapid M1 press/release
+    local mousePos = UserInputService:GetMouseLocation()
     pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
-        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(mousePos.X, mousePos.Y, 0, true, game, 1)
+        VirtualInputManager:SendMouseButtonEvent(mousePos.X, mousePos.Y, 0, false, game, 1)
     end)
-    -- Also call tool:Activate() for tool-based games
+    pcall(function()
+        if mouse1click then mouse1click() end
+    end)
     local char = LocalPlayer.Character
     local tool = char and char:FindFirstChildOfClass("Tool")
     if tool then pcall(function() tool:Activate() end) end
 
-    triggerbotCooldown = now
+    triggerbotLastFire = now
 end)
 
 -- =========================================================
--- MISC LOGIC
+-- MISC
 -- =========================================================
--- No Fog
-local originalFogEnd = Lighting.FogEnd
-local originalFogStart = Lighting.FogStart
+local savedFogEnd, savedFogStart = nil, nil
 local function applyNoFog(on)
     if on then
+        savedFogEnd = Lighting.FogEnd
+        savedFogStart = Lighting.FogStart
         Lighting.FogEnd = 1e6
         Lighting.FogStart = 0
     else
-        Lighting.FogEnd = originalFogEnd
-        Lighting.FogStart = originalFogStart
+        if savedFogEnd then Lighting.FogEnd = savedFogEnd end
+        if savedFogStart then Lighting.FogStart = savedFogStart end
+        savedFogEnd, savedFogStart = nil, nil
     end
 end
 
--- Day / Night
-local originalClockTime = Lighting.ClockTime
 local function applyDayOnly(on)
     if on then
         Lighting.ClockTime = 14
@@ -1191,52 +1230,43 @@ local function applyNightOnly(on)
     end
 end
 
--- Noclip
 local noclipConn = nil
 local function applyNoclip(on)
     if on then
-        if noclipConn then noclipConn:Disconnect() end
+        if noclipConn then noclipConn:Disconnect(); noclipConn = nil end
         noclipConn = RunService.Stepped:Connect(function()
             local char = LocalPlayer.Character
             if char then
                 for _, part in ipairs(char:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        part.CanCollide = false
-                    end
+                    if part:IsA("BasePart") then part.CanCollide = false end
                 end
             end
         end)
     else
-        if noclipConn then noclipConn:Disconnect() noclipConn = nil end
+        if noclipConn then noclipConn:Disconnect(); noclipConn = nil end
         local char = LocalPlayer.Character
         if char then
             for _, part in ipairs(char:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    part.CanCollide = true
-                end
+                if part:IsA("BasePart") then part.CanCollide = true end
             end
         end
     end
 end
 
--- Infinite Jump
 local infJumpConn = nil
 local function applyInfJump(on)
     if on then
-        if infJumpConn then infJumpConn:Disconnect() end
+        if infJumpConn then infJumpConn:Disconnect(); infJumpConn = nil end
         infJumpConn = UserInputService.JumpRequest:Connect(function()
             local char = LocalPlayer.Character
             local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if hum then
-                hum:ChangeState(Enum.HumanoidStateType.Jumping)
-            end
+            if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
         end)
     else
-        if infJumpConn then infJumpConn:Disconnect() infJumpConn = nil end
+        if infJumpConn then infJumpConn:Disconnect(); infJumpConn = nil end
     end
 end
 
--- Walkspeed / JumpPower
 local function applyWalkspeed(v)
     local char = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1256,16 +1286,16 @@ miscInfJump.onChange = { applyInfJump }
 miscWalkspeed.onChange = { applyWalkspeed }
 miscJumpPower.onChange = { applyJumpPower }
 
--- Apply on character spawn
 LocalPlayer.CharacterAdded:Connect(function()
     task.wait(0.5)
     if miscNoclip.active then applyNoclip(true) end
     if miscWalkspeed.get() ~= 16 then applyWalkspeed(miscWalkspeed.get()) end
     if miscJumpPower.get() ~= 50 then applyJumpPower(miscJumpPower.get()) end
+    if miscNoFog.active then applyNoFog(true) end
 end)
 
 -- =========================================================
--- REMAINING LOOPS (unchanged)
+-- FOV circle
 -- =========================================================
 local fovCircle = nil
 if DrawingLib then
@@ -1275,7 +1305,7 @@ if DrawingLib then
     end)
 end
 
--- (metatable hooks for ammo / recoil — unchanged, but recoil is handled above)
+-- Ammo metatable hooks
 pcall(function()
     local mt = getrawmetatable(game)
     local oldNamecall = mt.__namecall
@@ -1321,6 +1351,7 @@ pcall(function()
     setreadonly(mt, true)
 end)
 
+-- KestrelAim
 RunService:BindToRenderStep("KestrelAim", Enum.RenderPriority.Camera.Value + 2, function()
     if fovCircle then
         if aimEnabled.active and not aimHideFov.active then
@@ -1659,7 +1690,7 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- Movement / Combat (unchanged)
+-- Third person
 RunService:BindToRenderStep("ThirdPersonCamera", Enum.RenderPriority.Camera.Value + 1, function()
     if moveTP.active then
         LocalPlayer.CameraMode = Enum.CameraMode.Classic
@@ -1678,6 +1709,7 @@ RunService:BindToRenderStep("ThirdPersonCamera", Enum.RenderPriority.Camera.Valu
     end
 end)
 
+-- Fly
 local flyAttachment, flyVelocity, flyGyro
 RunService.Heartbeat:Connect(function()
     local char = LocalPlayer.Character
@@ -1714,6 +1746,7 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
+-- Spin
 local spinAngle, spinAlign, spinAttachment = 0, nil, nil
 RunService.Heartbeat:Connect(function()
     local char = LocalPlayer.Character
@@ -1740,6 +1773,7 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
+-- Bhop
 RunService.Heartbeat:Connect(function()
     if moveBhop.active then
         local char = LocalPlayer.Character
@@ -1753,6 +1787,7 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
+-- Rapid fire
 RunService.RenderStepped:Connect(function()
     if combatRapid.active and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
         local char = LocalPlayer.Character
@@ -1770,6 +1805,7 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
+-- Ammo loop
 RunService.Heartbeat:Connect(function()
     if combatAmmo.active then
         local char = LocalPlayer.Character
@@ -1799,9 +1835,7 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- =========================================================
--- TOGGLE + POP-IN
--- =========================================================
+-- Toggle + pop-in
 local isMenuVisible = true
 UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
@@ -1823,11 +1857,11 @@ TweenService:Create(MainFrame, TweenInfo.new(0.4, Enum.EasingStyle.Quart, Enum.E
     Size = UDim2.new(0, W, 0, H),
     BackgroundTransparency = 0
 }):Play()
-TweenService:Create(TopBar, TweenInfo.new(0.4), {BackgroundTransparency = 0.15}):Play()
+TweenService:Create(TopBar, TweenInfo.new(0.4), {BackgroundTransparency = 0.1}):Play()
 TweenService:Create(Sidebar, TweenInfo.new(0.4), {BackgroundTransparency = 0.55}):Play()
 TweenService:Create(RightSidebar, TweenInfo.new(0.4), {BackgroundTransparency = 0.55}):Play()
 TweenService:Create(Content, TweenInfo.new(0.4), {BackgroundTransparency = 0.85}):Play()
-TweenService:Create(Footer, TweenInfo.new(0.4), {BackgroundTransparency = 0.4}):Play()
+TweenService:Create(Footer, TweenInfo.new(0.4), {BackgroundTransparency = 0.35}):Play()
 
 -- Teleport persistence
 pcall(function()
